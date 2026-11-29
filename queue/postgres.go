@@ -4,10 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 )
 
 var _ Store = (*PostgresStore)(nil)
+var ErrNoJobs = errors.New("queue: no jobs available")
 
 type Job struct {
 	ID              int64
@@ -62,6 +64,9 @@ func (s *PostgresStore) Claim(ctx context.Context) (Job, error) {
 		&j.ID, &j.JobType, &raw, &j.Status, &j.Attempts,
 		&j.CreatedAtUnix, &j.ScheduledAtUnix, &j.UpdatedAtUnix, &j.LastErr,
 	)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Job{}, ErrNoJobs
+	}
 	if err != nil {
 		return Job{}, fmt.Errorf("claim job: %w", err)
 	}

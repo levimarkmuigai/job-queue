@@ -2,6 +2,7 @@ package queue
 
 import (
 	"database/sql"
+	"errors"
 	"os"
 	"testing"
 	"time"
@@ -89,5 +90,15 @@ func TestPostgresStore_Claim(t *testing.T) {
 	}
 	if job.Attempts != 1 {
 		t.Errorf("job.Attempts = %d, want 1", job.Attempts)
+	}
+}
+
+func TestPostgresStore_Claim_NoJobs(t *testing.T) {
+	s := newTestStore(t)
+
+	_, err := s.Claim(t.Context())
+
+	if !errors.Is(err, ErrNoJobs) {
+		t.Errorf("Claim() error = %v, want ErrNoJobs", err)
 	}
 }
