@@ -102,3 +102,33 @@ func TestPostgresStore_Claim_NoJobs(t *testing.T) {
 		t.Errorf("Claim() error = %v, want ErrNoJobs", err)
 	}
 }
+
+func TestPostgresStore_Claim_SkipFutureJobs(t *testing.T) {
+	s := newTestStore(t)
+	future, err := s.Insert(t.Context(), "send_email", []byte(`{"n":"future"}`))
+	if err != nil {
+		t.Fatalf("Insert() error = %v", err)
+	}
+	ready, err := s.Insert(t.Context(), "send_email", []byte(`{"n":"ready"}`))
+	if err != nil {
+		t.Fatalf("Insert() error = %v", err)
+	}
+
+	_, err = s.db.ExecContext(t.Context(), `UPDATE jobs SET scheduled_at = $1 WHERE id = $2`, time.Now().Add(time.Hour).Unix(), future)
+	if err != nil {
+		t.Fatalf("schedule job: %v", err)
+	}
+
+	job, err := s.Claim(t.Context())
+	if err != nil {
+		t.Fatalf("Claim() error = %v", err)
+	}
+	if job.ID != ready {
+		t.Errorf("job.ID = %d, want %d (the ready job)", job.ID, ready)
+	}
+
+	_, err = s.Claim(t.Context())
+	if !errors.Is(err, ErrNoJobs) {
+		t.Errorf("second Claim() error = %v, wamt ErrNoJobs", err)
+	}
+}

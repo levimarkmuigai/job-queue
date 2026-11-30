@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 )
 
 var _ Store = (*PostgresStore)(nil)
@@ -46,8 +47,8 @@ SET status = 'running',
 	updated_at = floor(extract(epoch FROM now()))::bigint
 WHERE id  = (
 	SELECT id FROM jobs
-	WHERE status = 'pending'
-	ORDER BY id
+	WHERE status = 'pending' AND scheduled_at <= $1
+	ORDER BY scheduled_at, id
 	LIMIT 1
 	FOR UPDATE SKIP LOCKED
 )
@@ -60,7 +61,7 @@ func (s *PostgresStore) Claim(ctx context.Context) (Job, error) {
 		raw []byte
 	)
 
-	err := s.db.QueryRowContext(ctx, claimSQL).Scan(
+	err := s.db.QueryRowContext(ctx, claimSQL, time.Now().Unix()).Scan(
 		&j.ID, &j.JobType, &raw, &j.Status, &j.Attempts,
 		&j.CreatedAtUnix, &j.ScheduledAtUnix, &j.UpdatedAtUnix, &j.LastErr,
 	)
